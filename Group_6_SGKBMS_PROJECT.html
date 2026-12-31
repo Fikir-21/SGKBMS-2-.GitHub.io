@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SGKBMS</title>
+<meta name="claude:search" content="A student app with tic-tac-toe, a C++ and general knowledge quiz, a budget tracker in ETB and quiz score history. Navy and gold design.">
+<style>
+:root{--bg:#17263d;--card:#2a3a4f;--text:#f5f1e8;--gold:#c5a46d;--mute:#b8c3cf;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f5f1e8;--card:#fff;--text:#17263d;--gold:#85672f;--mute:#4d5b6c}}
+:root[data-theme=light]{--bg:#f5f1e8;--card:#fff;--text:#17263d;--gold:#85672f;--mute:#4d5b6c}
+body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px}
+h1,h2{text-align:center;color:var(--gold)}
+p{text-align:center;color:var(--mute)}
+button,input,.row{display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:14px;border:1px solid var(--gold);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
+button{cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid button{margin:0;height:90px;font-size:32px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const app=document.getElementById('app');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let tx=load('tx',[]),scores=load('scores',[]),limits=load('limit',{});
+
+function el(tag,text,fn){const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;app.append(e);return e}
+function page(title){app.textContent='';el('h2',title)}
+function input(hint,type){const i=el('input','');i.placeholder=hint;i.type=type||'text';return i}
+
+function home(){
+  page('SGKBMS');el('p','Learn | Play | Manage');
+  el('button','Tic-Tac-Toe',ttt);el('button','Smart Quiz Challenge',quizMenu);
+  el('button','Budget Management',budget);el('button','Quiz Score History',history_);
+  el('p','Group 6 • Software Engineering • BiT')
+}
+const back=(fn=home)=>el('button','Back',fn);
+
+/* Tic-tac-toe */
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const win=b=>{const l=L.find(([a,c,d])=>b[a]&&b[a]===b[c]&&b[a]===b[d]);return l?b[l[0]]:''};
+const free=b=>b.flatMap((v,i)=>v?[]:[i]);
+const finds=(b,m)=>free(b).find(i=>{b[i]=m;const w=win(b);b[i]='';return w===m});
+function minimax(b,ai){
+  const w=win(b);if(w)return w==='O'?10:-10;
+  const f=free(b);if(!f.length)return 0;
+  const s=f.map(i=>{b[i]=ai?'O':'X';const v=minimax(b,!ai);b[i]='';return v});
+  return ai?Math.max(...s):Math.min(...s)
+}
+function aiMove(b,level){
+  const f=free(b),random=f[Math.floor(Math.random()*f.length)];
+  if(level===1)return random;
+  const w=finds(b,'O');if(w!==undefined)return w;
+  if(level===2)return finds(b,'X')??random;
+  let best=f[0],top=-99;
+  for(const i of f){b[i]='O';const v=minimax(b,false);b[i]='';if(v>top){top=v;best=i}}
+  return best
+}
+function ttt(){
+  page('Tic-Tac-Toe');
+  el('p','Take turns. Three in a row wins; a full board is a draw.');
+  el('button','Two players',()=>game(0));
+  ['Easy','Medium','Hard'].forEach((n,i)=>el('button','Computer: '+n,()=>game(i+1)));
+  back()
+}
+function game(level,b=Array(9).fill(''),turn='X'){
+  page('Tic-Tac-Toe');
+  const w=win(b),over=w||!free(b).length;
+  el('p',w?(level?(w==='X'?'You win!':'Computer wins!'):'Player '+w+' wins!'):over?"It's a draw!":'Player '+turn+"'s turn");
+  const g=el('div','');g.className='grid';
+  b.forEach((v,i)=>{const c=el('button',v,()=>{
+    if(over||b[i])return;
+    b[i]=turn;
+    if(level){if(!win(b)&&free(b).length)b[aiMove(b,level)]='O';game(level,b,'X')}
+    else game(0,b,turn==='X'?'O':'X')
+  });c.setAttribute('aria-label',v||'Square '+(i+1));g.append(c)});
+  el('button','Play again',()=>game(level));back(ttt)
+}
+
+/* Quiz: the correct answer is listed first, then shuffled */
+const Q={
+'C++ Programming':`Which language is used to develop this project?|C++|Python|Java|HTML
+Which symbol ends a C++ statement?|;|.|:|,
+Which data type stores whole numbers?|int|float|double|string
+Which return type means a function returns nothing?|void|int|null|return
+Which structure stores multiple values of the same type?|Array|Function|Loop|Variable
+Which object is used to display output in C++?|cout|cin|getline|return
+Which loop always runs at least once?|do-while|for|while|if
+What is the index of the first element of an array?|0|1|-1|10
+Which keyword groups different data types together?|struct|switch|break|const
+Which keyword makes a value unchangeable?|const|static|void|new`,
+'General Knowledge':`What is the largest ocean on Earth?|Pacific|Atlantic|Indian|Arctic
+Which planet is known as the Red Planet?|Mars|Venus|Jupiter|Mercury
+What is the capital city of Japan?|Tokyo|Seoul|Beijing|Bangkok
+How many continents are commonly recognized?|7|5|6|8
+Which gas do plants absorb from the atmosphere?|Carbon dioxide|Oxygen|Nitrogen|Hydrogen
+What is the chemical formula for water?|H2O|CO2|O2|NaCl
+Which is the largest mammal?|Blue whale|African elephant|Giraffe|Hippopotamus
+How many sides does a hexagon have?|6|5|7|8
+Which instrument is used to measure temperature?|Thermometer|Barometer|Compass|Ruler
+Which country is famous for the ancient pyramids of Giza?|Egypt|Greece|India|Mexico`};
+const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function quizMenu(){
+  page('Smart Quiz');const n=input('Your name');
+  for(const c in Q)el('button',c,()=>{if(n.value.trim())ask(n.value.trim(),c,mix(Q[c].split('\n')),0,0);else n.placeholder='Enter your name first'});
+  back()
+}
+function ask(name,cat,qs,i,score){
+  if(i===qs.length){
+    scores.push({name,score,cat});save('scores',scores);
+    page('Results');el('p',`${name}: ${score}/${i} (${score*100/i}%)`);
+    el('p',score>=8?'Excellent performance!':score>=5?'Good effort! Keep practicing.':'Keep studying. You can improve!');
+    return back()
+  }
+  const [q,right,...wrong]=qs[i].split('|');
+  page(`Question ${i+1} of ${qs.length}`);el('p',q);
+  let done=false;
+  mix([right,...wrong]).forEach(o=>el('button',o,()=>{
+    if(done)return;done=true;
+    el('p',o===right?'Correct answer!':'Incorrect! Correct answer: '+right);
+    el('button','Next',()=>ask(name,cat,qs,i+1,score+(o===right)))
+  }));
+  back()
+}
+function history_(){
+  page('Quiz Score History');
+  if(!scores.length)el('p','No quiz results saved yet.');
+  else{const t=scores.reduce((a,s)=>s.score>a.score?s:a);el('p',`Top score: ${t.name} (${t.score*10}%)`)}
+  scores.forEach(s=>el('div',`${s.name} | ${s.score}/10 | ${s.cat}`).className='row');
+  back()
+}
+
+/* Budget */
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const sum=(list,type)=>list.filter(t=>t.type===type).reduce((a,t)=>a+t.amount,0);
+const money=n=>n.toFixed(2)+' ETB';
+function budget(){
+  const month=today().slice(0,7);
+  page('Budget');
+  const spent=sum(tx.filter(t=>t.date.startsWith(month)),'Expense'),lim=limits[month];
+  el('p',`Income ${money(sum(tx,'Income'))} • Expenses ${money(sum(tx,'Expense'))} • Balance ${money(sum(tx,'Income')-sum(tx,'Expense'))}`);
+  el('p',lim?`This month: ${money(spent)} of ${money(lim)}${spent>lim?' (over limit!)':spent>=lim*.8?' (80% or more used)':''}`:'No monthly limit set.');
+  const a=input('Amount (ETB)','number'),d=input('Description');
+  const amount=()=>{const v=+a.value;if(v>=.01&&v<=1e9)return v;a.value='';a.placeholder='Enter a valid amount'};
+  for(const type of ['Income','Expense'])el('button','Add '+type,()=>{
+    const v=amount();if(!v)return;
+    if(!d.value.trim()){d.placeholder='Enter a description';return}
+    tx.push({type,amount:v,description:d.value.trim(),date:today()});save('tx',tx);budget()
+  });
+  el('button','Set amount as monthly limit',()=>{const v=amount();if(v){limits[month]=v;save('limit',limits);budget()}});
+  el('button','History and monthly report',()=>report(month));
+  back()
+}
+function report(month){
+  page('Transactions');
+  const m=input('Month','month');m.value=month;m.onchange=()=>report(m.value);
+  const list=tx.filter(t=>t.date.startsWith(month));
+  el('p',`Income ${money(sum(list,'Income'))} • Expenses ${money(sum(list,'Expense'))}`);
+  if(!list.length)el('p','No records for this month.');
+  list.forEach(t=>{
+    el('div',`${t.date} | ${t.type} | ${money(t.amount)} | ${t.description}`).className='row';
+    const x=el('button','Delete',()=>{
+      if(x.textContent==='Delete'){x.textContent='Tap again to delete';return}
+      tx.splice(tx.indexOf(t),1);save('tx',tx);report(month)
+    })
+  });
+  back(budget)
+}
+home();
+</script>
+</body>
+</html>
